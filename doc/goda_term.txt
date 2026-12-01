@@ -150,8 +150,9 @@ goda_term#ui#get_input([{name}])                     *goda_term#ui#get_input()*
 
 goda_term#ui#kill_editor()                         *goda_term#ui#kill_editor()*
 		Delete the current buffer forcibly, close the current tab, and
-		go back to the window of the last UI: for the editor that
-		$EDITOR started in a session ("git commit", say).
+		go back to the window it was opened from (the current window
+		of the tab page before): for the editor that $EDITOR started
+		in a session ("git commit", say).
 		NOTE: Unsaved changes in the buffer are lost.
 
 ==============================================================================

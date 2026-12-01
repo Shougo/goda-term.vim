@@ -125,6 +125,24 @@ function! s:core() abort
   call s:check('tab switch', [tabpagenr(), g:goda_term_ui_last_winid], [1, win_getid()])
   call goda_term#fi#_tab_delete([2, 1])
   call s:check('tab delete', tabpagenr('$'), 1)
+
+  " The editor of $EDITOR (a tab page after the current one, as
+  " --remote-tab), killed: back to the window it was opened from, though
+  " the last UI action was in another tab page (a command typed in the
+  " terminal is none).
+  execute 'buffer' s:buf
+  let from = win_getid()
+  tabnew
+  " (As an action of a UI there.)
+  let g:goda_term_ui_last_winid = win_getid()
+  let other = win_getid()
+  tabfirst
+  tabnew
+  call setline(1, 'commit message')
+  call goda_term#ui#kill_editor()
+  call s:check('kill_editor', [tabpagenr('$'), win_getid(), bufnr('%')], [2, from, s:buf])
+  call s:check('kill_editor other', win_id2tabwin(other)[0], 2)
+  execute 'tabclose' win_id2tabwin(other)[0]
 endfunction
 
 try

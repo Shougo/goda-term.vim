@@ -27,19 +27,34 @@ function! goda_term#ui#get_input(name = get(b:, 'goda_term_name', '')) abort
 endfunction
 
 " Delete the current buffer forcibly, close the current tab, and go back to
-" the window of the last UI (an editor started by $EDITOR in a session).
+" the window it was opened from (an editor started by $EDITOR in a session).
 function! goda_term#ui#kill_editor() abort
-  if !exists('g:goda_term_ui_last_winid')
-    return
-  endif
   let tabpagenr = tabpagenr()
+  let winid = s:editor_origin(tabpagenr)
   call goda_term#ui#buffer_delete(bufnr('%'))
-  call win_gotoid(g:goda_term_ui_last_winid)
-  execute 'tabclose' tabpagenr
+  if tabpagenr('$') > 1
+    execute 'tabclose' tabpagenr
+  endif
+  call win_gotoid(winid)
   if !has('nvim') && &l:buftype =~# 'terminal'
     " Vim redraws a terminal in Terminal-Job mode.
     silent! normal! A
   endif
+endfunction
+
+" The window the editor in the tab page {tabpagenr} was opened from: the
+" current one of the tab page before ($EDITOR opens a tab page of its own,
+" --remote-tab-wait-silent). Not the last UI: a command typed in a terminal
+" (git commit) is no UI action, so that it may be of another tab page, and
+" one of this tab page closes with it. Without a tab page before, the last
+" UI, unless it is in this tab page (-1: none).
+function! s:editor_origin(tabpagenr) abort
+  let prev = tabpagenr('#')
+  if prev > 0 && prev != a:tabpagenr
+    return win_getid(tabpagewinnr(prev), prev)
+  endif
+  let winid = get(g:, 'goda_term_ui_last_winid', -1)
+  return win_id2tabwin(winid)[0] == a:tabpagenr ? -1 : winid
 endfunction
 
 function! goda_term#ui#buffer_delete(bufnr) abort
@@ -50,7 +65,8 @@ function! goda_term#ui#buffer_delete(bufnr) abort
   if winid > 0
     let winid_save = win_getid()
     call win_gotoid(winid)
-    silent enew
+    " (enew!: the changes go with the buffer, also without 'hidden'.)
+    silent enew!
     execute 'silent! bdelete!' a:bufnr
     call win_gotoid(winid_save)
   else
