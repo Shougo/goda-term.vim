@@ -132,6 +132,13 @@ function! s:core() abort
   call setbufvar(s:buf, 'goda_term_program_status', #{state: 'blocked', kind: 'question'})
   call s:check('tab state blocked', goda_term#fi#_tabs()[0].state, 'blocked')
   call setbufvar(s:buf, 'goda_term_program_status', {})
+  " The sessions of goda-fi.vim shown: those of the windows (none here).
+  call s:check('fi sessions shown', goda_term#fi#_shown_sessions(), [])
+  call setbufvar(s:buf, 'goda_fi_name', 'tabs')
+  call s:check('fi sessions shown', goda_term#fi#_shown_sessions(), ['tabs'])
+  call setbufvar(s:buf, 'goda_fi_name', '')
+  " Without goda-fi.vim: nothing.
+  call goda_term#fi#_status_changed()
   call goda_term#fi#_tab_switch(1)
   call s:check('tab switch', [tabpagenr(), g:goda_term_ui_last_winid], [1, win_getid()])
   call goda_term#fi#_tab_delete([2, 1])

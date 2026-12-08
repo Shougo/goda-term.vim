@@ -125,3 +125,25 @@ function! goda_term#fi#_command_line(action, str, edit) abort
   endif
   call goda_term#ui#do_action(a:action, #{str: str})
 endfunction
+
+" The state of a program changed (b:goda_term_program_status): the sessions
+" of goda-fi.vim shown with the source term_tab gather again, so that its
+" marks are those of now.
+function! goda_term#fi#_status_changed() abort
+  if !goda#is_running('fi')
+    return
+  endif
+  for name in goda_term#fi#_shown_sessions()
+    let sources = goda_fi#get_current(name)->get('sources', [])
+    if !empty(filter(copy(sources), {_, s ->
+          \ (type(s) == v:t_dict ? get(s, 'name', '') : s) ==# 'term_tab'}))
+      call goda_fi#redraw(name, #{refresh: v:true})
+    endif
+  endfor
+endfunction
+
+" The names of the sessions of goda-fi.vim shown in windows.
+function! goda_term#fi#_shown_sessions() abort
+  let names = getwininfo()->map({_, w -> getbufvar(w.bufnr, 'goda_fi_name', '')})
+  return names->filter({_, n -> n !=# ''})->sort()->uniq()
+endfunction
