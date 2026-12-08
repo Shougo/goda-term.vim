@@ -3,6 +3,7 @@ package termtab
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -50,5 +51,97 @@ func TestTermTab(t *testing.T) {
 	want := []string{"goda_term#fi#_tab_delete [[1 2]]", "goda_term#fi#_tab_new [2 /b]", "goda_term#fi#_tab_switch [1]"}
 	if !slices.Equal(h.calls, want) {
 		t.Errorf("calls %q", h.calls)
+	}
+}
+
+// tabsHost answers goda_term#fi#_tabs() with tabs.
+type tabsHost struct{ tabs []any }
+
+func (h *tabsHost) Meta() sdk.Meta                                    { return sdk.Meta{} }
+func (h *tabsHost) Call(context.Context, string, ...any) (any, error) { return h.tabs, nil }
+func (h *tabsHost) Notify(context.Context, string, ...any) error      { return nil }
+func (h *tabsHost) Eval(context.Context, string) (any, error)         { return nil, nil }
+func (h *tabsHost) Cmd(context.Context, string) error                 { return nil }
+
+func gather(t *testing.T, tabs ...map[string]any) []fi.Item {
+	t.Helper()
+	return gatherWith(t, nil, tabs...)
+}
+
+func gatherWith(t *testing.T, params fi.Params, tabs ...map[string]any) []fi.Item {
+	t.Helper()
+	h := &tabsHost{}
+	for _, tb := range tabs {
+		h.tabs = append(h.tabs, tb)
+	}
+	var items []fi.Item
+	err := NewSource().Gather(context.Background(), h, fi.GatherArgs{SourceParams: params}, func(is []fi.Item) error {
+		items = append(items, is...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return items
+}
+
+// The state of a tab page (OSC 7501) is a mark before its directory, the
+// others have spaces; without any, the directories alone.
+func TestStates(t *testing.T) {
+	items := gather(t,
+		map[string]any{"word": "/a", "cwd": "/a", "tabNr": 1, "state": "blocked"},
+		map[string]any{"word": "/b", "cwd": "/b", "tabNr": 2, "state": ""},
+		map[string]any{"word": "/c", "cwd": "/c", "tabNr": 3, "state": "done"})
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Display)
+	}
+	if want := []string{"? /a", "  /b", "● /c"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("displays = %q, want %q", got, want)
+	}
+	if hl := items[2].Highlights; len(hl) != 1 || hl[0].HlGroup != "Special" || hl[0].Col != 1 || hl[0].Width != len("●") {
+		t.Errorf("highlights of done = %+v", hl)
+	}
+	if items[0].Word != "/a" || items[0].Action != (ActionData{Cwd: "/a", TabNr: 1}) {
+		t.Errorf("item = %+v", items[0])
+	}
+	items = gather(t, map[string]any{"word": "/a", "cwd": "/a", "tabNr": 1, "state": ""})
+	if items[0].Display != "" || items[0].Highlights != nil {
+		t.Errorf("no state: %+v", items[0])
+	}
+}
+
+// The marks of the params: a field not given is the default; an empty text
+// shows nothing; the spaces are as wide as the longest mark.
+func TestMarks(t *testing.T) {
+	params := fi.Params{"marks": map[string]any{
+		"done":    map[string]any{"text": "✓"},
+		"blocked": map[string]any{"text": "[?]", "hlGroup": "Todo"},
+		"working": map[string]any{"text": ""},
+	}}
+	items := gatherWith(t, params,
+		map[string]any{"word": "/a", "cwd": "/a", "tabNr": 1, "state": "done"},
+		map[string]any{"word": "/b", "cwd": "/b", "tabNr": 2, "state": "blocked"},
+		map[string]any{"word": "/c", "cwd": "/c", "tabNr": 3, "state": "working"})
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Display)
+	}
+	if want := []string{"✓   /a", "[?] /b", "    /c"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("displays = %q, want %q", got, want)
+	}
+	if hl := items[0].Highlights; len(hl) != 1 || hl[0].HlGroup != "Special" || hl[0].Width != len("✓") {
+		t.Errorf("done keeps its highlight: %+v", hl)
+	}
+	if hl := items[1].Highlights; len(hl) != 1 || hl[0].HlGroup != "Todo" || hl[0].Width != 3 {
+		t.Errorf("blocked: %+v", hl)
+	}
+	if items[2].Highlights != nil {
+		t.Errorf("working without a mark: %+v", items[2].Highlights)
+	}
+	err := NewSource().Gather(context.Background(), &tabsHost{}, fi.GatherArgs{SourceParams: fi.Params{
+		"marks": map[string]any{"idle": map[string]any{"text": "-"}}}}, func([]fi.Item) error { return nil })
+	if err == nil {
+		t.Error("an unknown state: no error")
 	}
 }

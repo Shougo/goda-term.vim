@@ -12,6 +12,9 @@ package termtab
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Shougo/goda-fi.vim/fi"
 	"github.com/Shougo/goda.vim/sdk"
@@ -34,23 +37,100 @@ func NewSource() fi.Source { return source{} }
 func (source) Name() string { return Name }
 func (source) Kind() string { return Name }
 
-func (source) Gather(ctx context.Context, h sdk.Host, _ fi.GatherArgs, emit func([]fi.Item) error) error {
+func (source) Gather(ctx context.Context, h sdk.Host, a fi.GatherArgs, emit func([]fi.Item) error) error {
+	marks, err := paramMarks(a.SourceParams)
+	if err != nil {
+		return err
+	}
 	v, err := h.Call(ctx, "goda_term#fi#_tabs")
 	if err != nil {
 		return err
 	}
-	var tabs []struct {
-		Word string `json:"word"`
-		ActionData
-	}
+	var tabs []tab
 	if err := sdk.Decode(v, &tabs); err != nil {
 		return err
+	}
+	// The marks, when a tab page has one: the others get spaces instead, as
+	// many as the longest mark has characters.
+	width := 0
+	for _, t := range tabs {
+		width = max(width, utf8.RuneCountInString(marks[t.State].Text))
 	}
 	items := make([]fi.Item, len(tabs))
 	for i, t := range tabs {
 		items[i] = fi.Item{Word: t.Word, Action: t.ActionData}
+		if width == 0 {
+			continue
+		}
+		m := marks[t.State]
+		pad := strings.Repeat(" ", width-utf8.RuneCountInString(m.Text)+1)
+		items[i].Display = m.Text + pad + t.Word
+		if m.Text != "" && m.HlGroup != "" {
+			items[i].Highlights = []fi.Highlight{{Name: "term_tab-state", HlGroup: m.HlGroup, Col: 1, Width: len(m.Text)}}
+		}
 	}
 	return emit(items)
+}
+
+// tab is a tab page of goda_term#fi#_tabs(): State is that of the program
+// of its terminals that matters most ("": none).
+type tab struct {
+	Word  string `json:"word"`
+	State string `json:"state"`
+	ActionData
+}
+
+// Mark is how a state is shown before the directory of a tab page: Text
+// ("": nothing) in HlGroup.
+type Mark struct {
+	Text    string `json:"text"`
+	HlGroup string `json:"hlGroup"`
+}
+
+// Params are the source params.
+type Params struct {
+	// Marks of the states ("working", "blocked", "error", "done" not seen
+	// yet), over DefaultMarks: a field not given is the default.
+	Marks map[string]MarkParam `json:"marks"`
+}
+
+// MarkParam is a Mark of the params: nil fields are the defaults.
+type MarkParam struct {
+	Text    *string `json:"text"`
+	HlGroup *string `json:"hlGroup"`
+}
+
+// DefaultMarks are the marks of the states.
+func DefaultMarks() map[string]Mark {
+	return map[string]Mark{
+		"working": {"…", "Comment"},
+		"blocked": {"?", "WarningMsg"},
+		"error":   {"!", "ErrorMsg"},
+		"done":    {"●", "Special"},
+	}
+}
+
+// paramMarks is DefaultMarks with the marks of the source params over them.
+func paramMarks(params fi.Params) (map[string]Mark, error) {
+	var p Params
+	if err := fi.Decode(params, &p); err != nil {
+		return nil, err
+	}
+	marks := DefaultMarks()
+	for state, m := range p.Marks {
+		d, ok := marks[state]
+		if !ok {
+			return nil, fmt.Errorf("marks: unknown state %q (working, blocked, error or done)", state)
+		}
+		if m.Text != nil {
+			d.Text = *m.Text
+		}
+		if m.HlGroup != nil {
+			d.HlGroup = *m.HlGroup
+		}
+		marks[state] = d
+	}
+	return marks, nil
 }
 
 type kind struct{}

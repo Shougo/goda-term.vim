@@ -222,8 +222,22 @@ ddt.vim; add them in the configuration of goda-fi.vim:
 <
 term_tab                                         *goda-term-goda-fi-term_tab*
 		The tab pages, with the directory of their last UI
-		(|t:goda_term_ui_last_directory|).  The kind term_tab has the
-		actions:
+		(|t:goda_term_ui_last_directory|).  Before it, the state of a
+		program of its terminals (|b:goda_term_program_status| of
+		goda-term-ui-terminal.vim, by OSC 7501), the one that matters
+		most: "?" blocked, "!" error, "●" done and not seen yet, "…"
+		working.  The source param "marks" changes them: for a state,
+		its "text" ("" shows nothing) and its "hlGroup", each the
+		default when not given: >
+		b.PatchGlobal(fi.Options{
+			SourceParams: map[string]fi.Params{
+				"term_tab": {"marks": map[string]any{
+					"done": map[string]any{"text": "✓"},
+					"working": map[string]any{"text": ""},
+				}},
+			},
+		})
+<		The kind term_tab has the actions:
 
 		delete	Close the tab pages.
 		edit	Change the directory of the tab page and of its UI.

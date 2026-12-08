@@ -121,6 +121,17 @@ function! s:core() abort
   let tabs = goda_term#fi#_tabs()
   call s:check('tabs', [len(tabs), tabs[0].word, tabs[0].tabNr, tabs[1].word =~# '^\[no goda-term\] '],
         \ [2, dir, 1, 1])
+  " The states of the programs (b:goda_term_program_status, which the UI
+  " terminal sets in Neovim): the one that matters most, "done" until seen.
+  call s:check('tab state none', tabs[0].state, '')
+  call setbufvar(s:buf, 'goda_term_program_status', #{state: 'done'})
+  call setbufvar(s:buf, 'goda_term_program_status_unseen', v:true)
+  call s:check('tab state done', goda_term#fi#_tabs()[0].state, 'done')
+  call setbufvar(s:buf, 'goda_term_program_status_unseen', v:false)
+  call s:check('tab state seen', goda_term#fi#_tabs()[0].state, '')
+  call setbufvar(s:buf, 'goda_term_program_status', #{state: 'blocked', kind: 'question'})
+  call s:check('tab state blocked', goda_term#fi#_tabs()[0].state, 'blocked')
+  call setbufvar(s:buf, 'goda_term_program_status', {})
   call goda_term#fi#_tab_switch(1)
   call s:check('tab switch', [tabpagenr(), g:goda_term_ui_last_winid], [1, win_getid()])
   call goda_term#fi#_tab_delete([2, 1])

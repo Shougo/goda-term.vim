@@ -1,7 +1,10 @@
 " The Vim script of the goda-fi.vim sources of goda-term.vim (ext/fi):
 " term_tab and term_shell_history.
 
-" The tab pages: [{word, cwd, tabNr}], with the directory of their last UI.
+" The tab pages: [{word, cwd, tabNr, state}], with the directory of their
+" last UI, and the state of the programs of its terminals (OSC 7501,
+" |b:goda_term_program_status|) that matters most: "blocked", "error",
+" "done" not seen yet, "working" ("" : none).
 function! goda_term#fi#_tabs() abort
   let tabs = []
   for tabnr in range(1, tabpagenr('$'))
@@ -12,9 +15,27 @@ function! goda_term#fi#_tabs() abort
     endif
     let word = exists ? cwd
           \ : cwd ==# '' ? '[no goda-term tab] tab ' . tabnr : '[no goda-term] ' . cwd
-    call add(tabs, #{word: word, cwd: cwd ==# '' ? getcwd() : cwd, tabNr: tabnr})
+    call add(tabs, #{word: word, cwd: cwd ==# '' ? getcwd() : cwd, tabNr: tabnr,
+          \ state: s:tab_state(tabnr)})
   endfor
   return tabs
+endfunction
+
+const s:states = ['blocked', 'error', 'done', 'working']
+
+function! s:tab_state(tabnr) abort
+  let best = len(s:states)
+  for bufnr in tabpagebuflist(a:tabnr)->uniq()
+    let state = getbufvar(bufnr, 'goda_term_program_status', {})->get('state', '')
+    if state ==# 'done' && !getbufvar(bufnr, 'goda_term_program_status_unseen', v:false)
+      continue
+    endif
+    let i = index(s:states, state)
+    if i >= 0 && i < best
+      let best = i
+    endif
+  endfor
+  return get(s:states, best, '')
 endfunction
 
 " Close the tab pages {tabnrs} (not the current one).
