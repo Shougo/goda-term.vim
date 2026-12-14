@@ -52,10 +52,12 @@ adds the UIs (|goda-term-uis|) and patches the options:
 A whole one is the author's:
 https://github.com/Shougo/shougo-s-github/tree/master/vim/rc/goda-term
 
-Build it with |goda_term#build()|.
+It is built when goda-term starts first, and again when its sources are
+newer (|goda#outdated()|).  Build it by hand with |goda#rebuild()| ("term").
 With |g:goda#workspace| (goda-pm.vim sets it), the build uses the plugins
-installed: after an update, build again, with no `go get -u`.  To build
-after every update:
+installed: after an update, it is built again, with no `go get -u`: by the
+installer of goda-pm.vim (goda-pm-ext 0.2.1 or later) if goda-term is loaded,
+or when it starts next.  No hook_post_update is needed:
 >toml
 	[[plugins]]
 	repo = 'Shougo/goda.vim'
@@ -64,19 +66,16 @@ after every update:
 	repo = 'Shougo/goda-term.vim'
 	depends = 'goda.vim'
 	lazy = true
-	hook_post_update = 'call goda_term#build()'
 
 	[[plugins]]
 	repo = 'Shougo/goda-term-ui-shell.vim'
 	depends = 'goda-term.vim'
 	lazy = true
-	hook_post_update = 'call goda_term#build()'
 
 	[[plugins]]
 	repo = 'Shougo/goda-term-ui-terminal.vim'
 	depends = 'goda-term.vim'
 	lazy = true
-	hook_post_update = 'call goda_term#build()'
 <
 
 g:goda_term#config_dir                                 *g:goda_term#config_dir*
@@ -115,6 +114,7 @@ nvimServer		(string)
 FUNCTIONS                                                 *goda-term-functions*
 
 goda_term#build()                                           *goda_term#build()*
+		Deprecated: |goda#rebuild()| ("term"; goda.vim 0.19.0 or later).
 		Build the configuration: "go mod tidy" and "go build".  The
 		binary runs from the next request.
 		NOTE: The binary is built by itself when it starts and there
@@ -277,7 +277,7 @@ For example:
 DIFFERENCES FROM DDT                                            *goda-term-ddt*
 
 - The configuration is Go (main.go), not ddt.ts: ddt#custom#load_config()
-  is |goda_term#build()|. The options are patched there (Builder.PatchGlobal,
+  is |goda#rebuild()|. The options are patched there (Builder.PatchGlobal,
   PatchLocal) or given to |goda_term#start()|, not in Vim script
   (ddt#custom#patch_global()).
 - ddt#... is goda_term#... (ddt#start() is |goda_term#start()|, ...).

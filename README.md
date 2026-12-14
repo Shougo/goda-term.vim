@@ -59,10 +59,11 @@ go mod tidy
 ```
 
 (A whole one: [the author's](https://github.com/Shougo/shougo-s-github/tree/master/vim/rc/goda-term).)
-Build it:
+It is built when goda-term starts first. To build it by hand, once
+goda-term is loaded:
 
 ```vim
-call goda_term#build()
+call goda#rebuild('term')
 ```
 
 Then:
@@ -85,7 +86,9 @@ the differences from ddt.vim.
 
 With [goda-pm.vim](https://github.com/Shougo/goda-pm.vim), the build uses
 the plugins installed (`g:goda#workspace` of goda.vim): after an update,
-build again, with no `go get -u`. To build after every update:
+it is built again, with no `go get -u`: by the installer of goda-pm-ext
+(0.2.1 or later) at once if the plugin is loaded, or when it starts next
+(its sources are newer). No `hook_post_update` is needed:
 
 ```toml
 [[plugins]]
@@ -95,17 +98,14 @@ repo = 'Shougo/goda.vim'
 repo = 'Shougo/goda-term.vim'
 depends = 'goda.vim'
 lazy = true
-hook_post_update = 'call goda_term#build()'
 
 [[plugins]]
 repo = 'Shougo/goda-term-ui-shell.vim'
 depends = 'goda-term.vim'
 lazy = true
-hook_post_update = 'call goda_term#build()'
 
 [[plugins]]
 repo = 'Shougo/goda-term-ui-terminal.vim'
 depends = 'goda-term.vim'
 lazy = true
-hook_post_update = 'call goda_term#build()'
 ```
