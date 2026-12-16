@@ -6,7 +6,7 @@
 //
 //	import "github.com/Shougo/goda-term.vim/ext/fi/termtab"
 //
-//	b.AddSource(termtab.NewSource())
+//	b.AddSource(termtab.NewSource(termtab.Params{}))
 //	b.AddKind(termtab.NewKind())
 package termtab
 
@@ -29,16 +29,17 @@ type ActionData struct {
 	TabNr int    `json:"tabNr"`
 }
 
-type source struct{}
+type source struct{ p Params }
 
-// NewSource returns the source.
-func NewSource() fi.Source { return source{} }
+// NewSource returns the source with p; the source params of the options go
+// over them.
+func NewSource(p Params) fi.Source { return source{p} }
 
 func (source) Name() string { return Name }
 func (source) Kind() string { return Name }
 
-func (source) Gather(ctx context.Context, h sdk.Host, a fi.GatherArgs, emit func([]fi.Item) error) error {
-	marks, err := paramMarks(a.SourceParams)
+func (s source) Gather(ctx context.Context, h sdk.Host, a fi.GatherArgs, emit func([]fi.Item) error) error {
+	marks, err := paramMarks(s.p, a.SourceParams)
 	if err != nil {
 		return err
 	}
@@ -110,17 +111,29 @@ func DefaultMarks() map[string]Mark {
 	}
 }
 
-// paramMarks is DefaultMarks with the marks of the source params over them.
-func paramMarks(params fi.Params) (map[string]Mark, error) {
+// paramMarks is DefaultMarks with the marks of base (those of NewSource),
+// then those of the source params, over them.
+func paramMarks(base Params, params fi.Params) (map[string]Mark, error) {
 	var p Params
 	if err := fi.Decode(params, &p); err != nil {
 		return nil, err
 	}
 	marks := DefaultMarks()
-	for state, m := range p.Marks {
+	if err := overMarks(marks, base.Marks); err != nil {
+		return nil, err
+	}
+	if err := overMarks(marks, p.Marks); err != nil {
+		return nil, err
+	}
+	return marks, nil
+}
+
+// overMarks puts the fields of ms that are not nil over marks.
+func overMarks(marks map[string]Mark, ms map[string]MarkParam) error {
+	for state, m := range ms {
 		d, ok := marks[state]
 		if !ok {
-			return nil, fmt.Errorf("marks: unknown state %q (working, blocked, error or done)", state)
+			return fmt.Errorf("marks: unknown state %q (working, blocked, error or done)", state)
 		}
 		if m.Text != nil {
 			d.Text = *m.Text
@@ -130,7 +143,7 @@ func paramMarks(params fi.Params) (map[string]Mark, error) {
 		}
 		marks[state] = d
 	}
-	return marks, nil
+	return nil
 }
 
 type kind struct{}

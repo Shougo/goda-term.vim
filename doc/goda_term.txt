@@ -206,7 +206,7 @@ ddt.vim; add them in the configuration of goda-fi.vim:
 		"github.com/Shougo/goda-term.vim/ext/fi/termtab"
 	)
 
-	b.AddSource(termtab.NewSource())
+	b.AddSource(termtab.NewSource(termtab.Params{}))
 	b.AddKind(termtab.NewKind())
 	b.AddSource(shellhistory.New(shellhistory.Params{
 		Paths: []string{"~/.cache/ddt-shell-history"},

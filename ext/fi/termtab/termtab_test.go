@@ -31,7 +31,7 @@ func (h *host) Cmd(context.Context, string) error            { return nil }
 func TestTermTab(t *testing.T) {
 	var items []fi.Item
 	h := &host{}
-	err := NewSource().Gather(context.Background(), h, fi.GatherArgs{},
+	err := NewSource(Params{}).Gather(context.Background(), h, fi.GatherArgs{},
 		func(it []fi.Item) error { items = append(items, it...); return nil })
 	if err != nil || len(items) != 2 || items[1].Word != "[no goda-term] /b" {
 		t.Fatalf("%+v %v", items, err)
@@ -75,7 +75,7 @@ func gatherWith(t *testing.T, params fi.Params, tabs ...map[string]any) []fi.Ite
 		h.tabs = append(h.tabs, tb)
 	}
 	var items []fi.Item
-	err := NewSource().Gather(context.Background(), h, fi.GatherArgs{SourceParams: params}, func(is []fi.Item) error {
+	err := NewSource(Params{}).Gather(context.Background(), h, fi.GatherArgs{SourceParams: params}, func(is []fi.Item) error {
 		items = append(items, is...)
 		return nil
 	})
@@ -139,9 +139,41 @@ func TestMarks(t *testing.T) {
 	if items[2].Highlights != nil {
 		t.Errorf("working without a mark: %+v", items[2].Highlights)
 	}
-	err := NewSource().Gather(context.Background(), &tabsHost{}, fi.GatherArgs{SourceParams: fi.Params{
+	err := NewSource(Params{}).Gather(context.Background(), &tabsHost{}, fi.GatherArgs{SourceParams: fi.Params{
 		"marks": map[string]any{"idle": map[string]any{"text": "-"}}}}, func([]fi.Item) error { return nil })
 	if err == nil {
 		t.Error("an unknown state: no error")
+	}
+}
+
+// The marks of NewSource, under those of the source params.
+func TestNewSourceParams(t *testing.T) {
+	text, hl, sp := "B", "Todo", "S"
+	src := NewSource(Params{Marks: map[string]MarkParam{
+		"blocked": {Text: &text, HlGroup: &hl},
+		"done":    {Text: &text},
+	}})
+	h := &tabsHost{tabs: []any{
+		map[string]any{"word": "/a", "cwd": "/a", "tabNr": 1, "state": "blocked"},
+		map[string]any{"word": "/b", "cwd": "/b", "tabNr": 2, "state": "done"},
+		map[string]any{"word": "/c", "cwd": "/c", "tabNr": 3, "state": "error"},
+	}}
+	var items []fi.Item
+	if err := src.Gather(context.Background(), h, fi.GatherArgs{SourceParams: fi.Params{
+		"marks": map[string]any{"done": map[string]any{"text": sp}}}}, func(is []fi.Item) error {
+		items = append(items, is...)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Display)
+	}
+	if want := []string{"B /a", "S /b", "! /c"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("displays = %q, want %q", got, want)
+	}
+	if hl := items[0].Highlights; len(hl) != 1 || hl[0].HlGroup != "Todo" {
+		t.Errorf("blocked: %+v", hl)
 	}
 }
