@@ -41,7 +41,7 @@ adds the UIs (|goda-term-uis|) and patches the options:
 	)
 
 	b := term.New()
-	b.AddUI(terminal.New())
+	b.AddUI(terminal.New(terminal.Params{}))
 	b.PatchGlobal(term.Options{
 		UIParams: map[string]term.Params{
 			"terminal": {"command": []string{"zsh"}},

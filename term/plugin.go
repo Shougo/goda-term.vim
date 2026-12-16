@@ -2,7 +2,7 @@
 // (main.go) adds the UIs and patches the options, and serves the plugin.
 //
 //	b := term.New()
-//	b.AddUI(terminal.New())
+//	b.AddUI(terminal.New(terminal.Params{}))
 //	b.PatchGlobal(term.Options{UIParams: map[string]term.Params{
 //		"terminal": {"command": []string{"zsh"}},
 //	}})
