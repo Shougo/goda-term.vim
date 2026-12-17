@@ -194,6 +194,11 @@ terminal	A terminal job of Vim or Neovim (ddt-ui-terminal).
 		https://github.com/Shougo/goda-term-ui-terminal.vim
 		import ".../goda-term-ui-terminal.vim/ext/ui/terminal"
 
+Both read the images of the kitty graphics protocol in the output of a
+command with the package .../kitty of goda-term.vim: the UI shell shows
+them at its markers, and the UI terminal turns them into Unicode
+placeholders.
+
 ==============================================================================
 GODA-FI SOURCES                                             *goda-term-goda-fi*
 
