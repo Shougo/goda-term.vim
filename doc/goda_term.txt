@@ -197,7 +197,8 @@ terminal	A terminal job of Vim or Neovim (ddt-ui-terminal).
 Both read the images of the kitty graphics protocol in the output of a
 command with the package .../kitty of goda-term.vim: the UI shell shows
 them at its markers, and the UI terminal turns them into Unicode
-placeholders.
+placeholders.  They run the command in a pseudo terminal of the package
+.../pty.
 
 ==============================================================================
 GODA-FI SOURCES                                             *goda-term-goda-fi*
