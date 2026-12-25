@@ -144,6 +144,22 @@ function! s:core() abort
   call goda_term#fi#_tab_delete([2, 1])
   call s:check('tab delete', tabpagenr('$'), 1)
 
+  " The directory typed: "~", and a relative one of the tab page before.
+  let home = $HOME
+  let $HOME = tempname()
+  call mkdir($HOME . '/sub/other', 'p')
+  let cwd = getcwd()
+  call feedkeys("\<C-u>~/sub\<CR>", 't')
+  call goda_term#fi#_tab_new(1, cwd)
+  call s:check('tab new ~', getcwd(), resolve($HOME) . '/sub')
+  call feedkeys("\<C-u>other\<CR>", 't')
+  call goda_term#fi#_tab_new(1, cwd)
+  call s:check('tab new relative', getcwd(), resolve($HOME) . '/sub/other')
+  call s:check('no directory "~"', isdirectory(cwd . '/~'), 0)
+  let $HOME = home
+  tabonly
+  tcd -
+
   " The editor of $EDITOR (a tab page after the current one, as
   " --remote-tab), killed: back to the window it was opened from, though
   " the last UI action was in another tab page (a command typed in the

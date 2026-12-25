@@ -69,6 +69,9 @@ function! s:ask_dir(prompt, cwd) abort
   if dir ==# ''
     return ''
   endif
+  " "~" is no directory for isdirectory() and mkdir(), and a relative one is
+  " of this tab page.
+  let dir = substitute(fnamemodify(dir, ':p'), '[^:]\zs[/\\]$', '', '')
   if filereadable(dir)
     echohl ErrorMsg | echomsg dir . ' is not a directory.' | echohl None
     return ''
@@ -94,7 +97,7 @@ function! goda_term#fi#_tab_edit(tabnr) abort
   endif
   execute 'tabnext' a:tabnr
   let bufnr = get(t:, 'goda_term_ui_last_bufnr', -1)
-  if bufnr > 0
+  if bufnr > 0 && bufexists(bufnr)
     execute 'buffer' bufnr
     call goda_term#ui#do_action('cd', #{directory: dir})
   endif
