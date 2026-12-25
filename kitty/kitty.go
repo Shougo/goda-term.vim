@@ -20,7 +20,9 @@
 // (U=1) for the Unicode placeholders that the command writes (Virtual);
 // the sequences in the passthrough of tmux (kitten icat in tmux); the
 // deletion of all the images (a=d, d=a or A), and leaving the alternate
-// screen, forget those not shown yet (Forget). Not supported: the other deletions (what was shown stays in
+// screen, forget those not shown yet (Forget). The images have the limits
+// of kitty: 10000 pixels wide and high, and 320 MiB of them kept for later
+// placements. Not supported: the other deletions (what was shown stays in
 // the output), animations, and the offsets in a cell (X, Y).
 package kitty
 
@@ -57,6 +59,19 @@ type Placed struct {
 	// it: a video (mpv --vo=kitty) places each frame so.
 	At string
 }
+
+// maxDimension is the largest width and height of an image, in pixels, and
+// of what it is shown at, as in kitty: a command writes any number.
+const maxDimension = 10000
+
+var (
+	// maxData is the largest size of the data of an image, in bytes, as
+	// in kitty.
+	maxData int64 = 4 * maxDimension * maxDimension
+	// maxKept is that of all the images kept for later placements (a=p),
+	// 4 bytes a pixel: the storage limit of kitty.
+	maxKept = 320 << 20
+)
 
 // markerPrefix starts the marker of an image in the output: an APC that
 // is not one of the graphics protocol (the output has none left).
@@ -98,6 +113,7 @@ type Filter struct {
 	PlaceVirtual func(id uint32, p Placed) string
 
 	images  map[uint32]image.Image
+	kept    []uint32 // the ids of images, the last transmitted last
 	virtual map[uint32]Placed
 	placed  []Placed
 	nextID  uint32
@@ -343,7 +359,9 @@ func (f *Filter) graphics(body []byte) string {
 	// A continuation chunk carries only m (and perhaps q): it belongs to
 	// the transmission in progress.
 	if f.loading {
-		f.loadData = append(f.loadData, payload...)
+		if int64(len(f.loadData)) <= base64Max() {
+			f.loadData = append(f.loadData, payload...)
+		}
 		if c["m"] == "1" {
 			return ""
 		}
@@ -377,9 +395,33 @@ func (f *Filter) graphics(body []byte) string {
 			for n := range f.placed {
 				f.Forget(n)
 			}
+			if d == "A" {
+				clear(f.images)
+				clear(f.virtual)
+				f.kept = nil
+			}
 		}
 	}
 	return ""
+}
+
+// keep has the image for later placements, without the oldest ones over
+// maxKept.
+func (f *Filter) keep(id uint32, img image.Image) {
+	f.images[id] = img
+	f.kept = append(slices.DeleteFunc(f.kept, func(k uint32) bool { return k == id }), id)
+	total := 0
+	for i, k := range slices.Backward(f.kept) {
+		b := f.images[k].Bounds()
+		if total += b.Dx() * b.Dy() * 4; total > maxKept && k != id {
+			for _, old := range f.kept[:i+1] {
+				delete(f.images, old)
+				delete(f.virtual, old)
+			}
+			f.kept = slices.Clone(f.kept[i+1:])
+			return
+		}
+	}
 }
 
 func action(c map[string]string) string {
@@ -410,7 +452,7 @@ func (f *Filter) load(c map[string]string, payload []byte) string {
 		c["i"] = strconv.FormatUint(uint64(id), 10)
 	}
 	if id != 0 {
-		f.images[id] = img
+		f.keep(id, img)
 	}
 	f.reply(c, "OK", false)
 	if a == "T" {
@@ -494,6 +536,7 @@ func (f *Filter) size(img image.Image, cols, rows int) Placed {
 	if cw <= 0 || ch <= 0 {
 		cw, ch = 10, 20
 	}
+	cols, rows = min(cols, max(maxDimension/cw, 1)), min(rows, max(maxDimension/ch, 1))
 	b := img.Bounds()
 	w, h := max(b.Dx(), 1), max(b.Dy(), 1)
 	switch {
@@ -504,6 +547,7 @@ func (f *Filter) size(img image.Image, cols, rows int) Placed {
 	case rows > 0:
 		w, h = max(w*rows*ch/h, 1), rows*ch
 	}
+	w, h = min(w, maxDimension), min(h, maxDimension)
 	return Placed{Image: img, Width: w, Height: h,
 		Cols: max(cols, (w+cw-1)/cw), Rows: max(rows, (h+ch-1)/ch)}
 }
@@ -544,7 +588,31 @@ func (f *Filter) TakeResponses() []string {
 	return r
 }
 
+// base64Max is the length of maxData in base64.
+func base64Max() int64 { return (maxData + 2) / 3 * 4 }
+
+// readAll is what r has, up to maxData.
+func readAll(r io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxData+1))
+	if err == nil && int64(len(b)) > maxData {
+		err = fmt.Errorf("more than %d bytes of data", maxData)
+	}
+	return b, err
+}
+
+// checkSize is an error when an image of w x h pixels is not one, or too
+// large.
+func checkSize(w, h int) error {
+	if w <= 0 || h <= 0 || w > maxDimension || h > maxDimension {
+		return fmt.Errorf("image of %dx%d pixels: 1 to %d", w, h, maxDimension)
+	}
+	return nil
+}
+
 func decode(c map[string]string, payload []byte) (image.Image, error) {
+	if int64(len(payload)) > base64Max() {
+		return nil, fmt.Errorf("more than %d bytes of data", maxData)
+	}
 	raw, err := base64Decode(payload)
 	if err != nil {
 		return nil, err
@@ -559,7 +627,7 @@ func decode(c map[string]string, payload []byte) (image.Image, error) {
 		if err != nil {
 			return nil, err
 		}
-		if raw, err = io.ReadAll(zr); err != nil {
+		if raw, err = readAll(zr); err != nil {
 			return nil, err
 		}
 	default:
@@ -571,8 +639,11 @@ func decode(c map[string]string, payload []byte) (image.Image, error) {
 			f = 32
 		}
 		w, h := num(c, "s"), num(c, "v")
+		if err := checkSize(w, h); err != nil {
+			return nil, err
+		}
 		bpp := f / 8
-		if w <= 0 || h <= 0 || len(raw) < w*h*bpp {
+		if len(raw) < w*h*bpp {
 			return nil, fmt.Errorf("raw image %dx%d needs %d bytes, got %d", w, h, w*h*bpp, len(raw))
 		}
 		img := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -586,6 +657,13 @@ func decode(c map[string]string, payload []byte) (image.Image, error) {
 		}
 		return img, nil
 	case 100:
+		conf, err := png.DecodeConfig(bytes.NewReader(raw))
+		if err != nil {
+			return nil, err
+		}
+		if err := checkSize(conf.Width, conf.Height); err != nil {
+			return nil, err
+		}
 		return png.Decode(bytes.NewReader(raw))
 	default:
 		return nil, fmt.Errorf("format %d not supported", f)
@@ -633,6 +711,12 @@ func readMedium(c map[string]string, raw []byte) ([]byte, error) {
 		// The terminal removes them once read.
 		defer os.Remove(path)
 	}
+	// Before it is opened: to open a named pipe waits for its writer.
+	if st, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
 	fh, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -647,7 +731,7 @@ func readMedium(c map[string]string, raw []byte) ([]byte, error) {
 	if s := num(c, "S"); s > 0 {
 		r = io.LimitReader(fh, int64(s))
 	}
-	return io.ReadAll(r)
+	return readAll(r)
 }
 
 // temporary: the file of t=t may be removed: kitty removes only those in
