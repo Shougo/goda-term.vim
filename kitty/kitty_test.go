@@ -215,6 +215,30 @@ func TestPart(t *testing.T) {
 	}
 }
 
+// A virtual placement (U=1) is of the whole image, whatever its part.
+func TestPartVirtual(t *testing.T) {
+	data := pngBytes(t, 40, 60)
+	for _, part := range []string{"y=20", "x=30,w=20", "y=60", "y=80"} {
+		for _, size := range []string{"", ",c=4,r=2"} {
+			f := New(10, 20, 24, 80)
+			out := write(f, chunks("a=T,U=1,i=7,f=100,"+part+size, data, 4096), 4096)
+			n, ok := f.Virtual(7)
+			if !ok || out != "" {
+				t.Errorf("%s%s: output %q, placed %v", part, size, out, ok)
+				continue
+			}
+			p, _ := f.Placed(n)
+			wantRows := 3
+			if size != "" {
+				wantRows = 2
+			}
+			if got := p.Image.Bounds(); got != image.Rect(0, 0, 40, 60) || p.Cols != 4 || p.Rows != wantRows {
+				t.Errorf("%s%s: part %v in %dx%d cells", part, size, got, p.Cols, p.Rows)
+			}
+		}
+	}
+}
+
 func TestFiles(t *testing.T) {
 	data := pngBytes(t, 4, 4)
 	dir := t.TempDir()

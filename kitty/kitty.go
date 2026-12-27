@@ -487,7 +487,9 @@ func (f *Filter) respond(s string) { f.responses = append(f.responses, s) }
 // cursor after it.
 func (f *Filter) place(c map[string]string, img image.Image) string {
 	b := img.Bounds()
-	if x, y, w, h := num(c, "x"), num(c, "y"), num(c, "w"), num(c, "h"); x > 0 || y > 0 || w > 0 || h > 0 {
+	virtual := num(c, "U") == 1
+	// A virtual placement is of the whole image, as in kitty.
+	if x, y, w, h := num(c, "x"), num(c, "y"), num(c, "w"), num(c, "h"); !virtual && (x > 0 || y > 0 || w > 0 || h > 0) {
 		// Cut before adding, as the command writes any number.
 		x, y = min(max(x, 0), b.Dx()), min(max(y, 0), b.Dy())
 		if w <= 0 {
@@ -512,7 +514,7 @@ func (f *Filter) place(c map[string]string, img image.Image) string {
 	if c["i"] == "" && c["I"] == "" {
 		p.At = f.cup
 	}
-	if num(c, "U") == 1 {
+	if virtual {
 		// A virtual placement: the command writes its placeholders
 		// (Virtual).
 		if id := uint32(num(c, "i")); id != 0 {
