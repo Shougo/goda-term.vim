@@ -171,6 +171,50 @@ func TestSize(t *testing.T) {
 	}
 }
 
+// The part of an image (x, y, w, h) is what of it is in the image: nothing
+// is placed when it is all outside.
+func TestPart(t *testing.T) {
+	data := pngBytes(t, 40, 60)
+	for _, tc := range []struct {
+		part string
+		want image.Rectangle // empty: not placed
+	}{
+		{"y=20", image.Rect(0, 20, 40, 60)},
+		{"x=30,w=20", image.Rect(30, 0, 40, 60)},
+		{"x=1,w=9223372036854775807", image.Rect(1, 0, 40, 60)},
+		{"y=1,h=9223372036854775807", image.Rect(0, 1, 40, 60)},
+		{"x=40", image.Rectangle{}},
+		{"x=50", image.Rectangle{}},
+		{"y=60", image.Rectangle{}},
+		{"y=80", image.Rectangle{}},
+		{"y=80,h=10", image.Rectangle{}},
+	} {
+		t.Run(tc.part, func(t *testing.T) {
+			f := New(10, 20, 24, 80)
+			out := write(f, "a"+chunks("a=T,f=100,c=4,r=2,"+tc.part, data, 4096)+"b", 4096)
+			p, ok := f.Placed(0)
+			if ok {
+				// Vim shows it so: it takes any image placed.
+				if got := Scale(p.Image, p.Width, p.Height).Bounds(); got != image.Rect(0, 0, 40, 40) {
+					t.Errorf("scaled to %v", got)
+				}
+			}
+			if tc.want.Empty() {
+				if ok || out != "ab" {
+					t.Errorf("output %q, placed %+v", out, p)
+				}
+				return
+			}
+			if !ok || out != "a"+Marker(0)+"b" {
+				t.Fatalf("output %q, placed %v", out, ok)
+			}
+			if got := p.Image.Bounds(); got != tc.want {
+				t.Errorf("part %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFiles(t *testing.T) {
 	data := pngBytes(t, 4, 4)
 	dir := t.TempDir()

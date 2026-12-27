@@ -488,16 +488,22 @@ func (f *Filter) respond(s string) { f.responses = append(f.responses, s) }
 func (f *Filter) place(c map[string]string, img image.Image) string {
 	b := img.Bounds()
 	if x, y, w, h := num(c, "x"), num(c, "y"), num(c, "w"), num(c, "h"); x > 0 || y > 0 || w > 0 || h > 0 {
-		r := image.Rect(b.Min.X+x, b.Min.Y+y, b.Max.X, b.Max.Y)
-		if w > 0 {
-			r.Max.X = min(r.Min.X+w, b.Max.X)
+		// Cut before adding, as the command writes any number.
+		x, y = min(max(x, 0), b.Dx()), min(max(y, 0), b.Dy())
+		if w <= 0 {
+			w = b.Dx()
 		}
-		if h > 0 {
-			r.Max.Y = min(r.Min.Y+h, b.Max.Y)
+		if h <= 0 {
+			h = b.Dy()
 		}
+		w, h = min(w, b.Dx()-x), min(h, b.Dy()-y)
+		if w == 0 || h == 0 {
+			return "" // outside the image: nothing to show
+		}
+		r := image.Rect(0, 0, w, h).Add(b.Min).Add(image.Pt(x, y))
 		if si, ok := img.(interface {
 			SubImage(image.Rectangle) image.Image
-		}); ok && !r.Empty() {
+		}); ok {
 			img = si.SubImage(r)
 			b = img.Bounds()
 		}
