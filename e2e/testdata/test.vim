@@ -60,6 +60,15 @@ function! s:refresh() abort
   endif
 endfunction
 
+" The directory {dir} as getcwd() gives it: on MS-Windows, tempname() may have
+" slashes (Neovim) or a short name ("RUNNER~1"), and getcwd() has neither.
+function! s:as_cwd(dir) abort
+  let save = chdir(a:dir)
+  let cwd = getcwd()
+  call chdir(save)
+  return cwd
+endfunction
+
 " The error messages since the last call.
 function! s:errmsgs() abort
   let msgs = split(execute('messages'), "\n")
@@ -149,12 +158,13 @@ function! s:core() abort
   let $HOME = tempname()
   call mkdir($HOME . '/sub/other', 'p')
   let cwd = getcwd()
+  let [sub, other] = [s:as_cwd($HOME . '/sub'), s:as_cwd($HOME . '/sub/other')]
   call feedkeys("\<C-u>~/sub\<CR>", 't')
   call goda_term#fi#_tab_new(1, cwd)
-  call s:check('tab new ~', getcwd(), resolve($HOME) . '/sub')
+  call s:check('tab new ~', getcwd(), sub)
   call feedkeys("\<C-u>other\<CR>", 't')
   call goda_term#fi#_tab_new(1, cwd)
-  call s:check('tab new relative', getcwd(), resolve($HOME) . '/sub/other')
+  call s:check('tab new relative', getcwd(), other)
   call s:check('no directory "~"', isdirectory(cwd . '/~'), 0)
   let $HOME = home
   tabonly
